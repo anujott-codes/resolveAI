@@ -12,6 +12,7 @@ type SignedIn = { identity: Identity; expiresAt: number };
 export default function AuthForm() {
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [session, setSession] = useState<SignedIn | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -32,6 +33,7 @@ export default function AuthForm() {
     event.preventDefault();
     const form = event.currentTarget;
     const fields = new FormData(form);
+    setShowPassword(false);
     setPending(true);
     setError("");
     setNotice("");
@@ -119,13 +121,27 @@ export default function AuthForm() {
                   value={email} onChange={(event) => setEmail(event.target.value)} />
               </label>
               <div className="grid gap-1.5">
-                <label>
-                  Password
-                  <input key={mode} name="password" type="password" required maxLength={128}
+                <label htmlFor="password">Password</label>
+                <div className="password-field">
+                  <input key={mode} id="password" name="password" type={showPassword ? "text" : "password"}
+                    required maxLength={128}
                     minLength={registering ? 8 : undefined}
                     autoComplete={registering ? "new-password" : "current-password"}
                     aria-describedby={registering ? "password-hint" : undefined} />
-                </label>
+                  <button
+                    className="password-toggle"
+                    type="button"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    onClick={() => setShowPassword((visible) => !visible)}
+                  >
+                    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                      stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z" />
+                      <circle cx="12" cy="12" r="2.5" />
+                      {showPassword ? <path d="m4 4 16 16" /> : null}
+                    </svg>
+                  </button>
+                </div>
                 {registering ? <span id="password-hint" className="text-sm font-normal text-muted">Use at least 8 characters.</span> : null}
               </div>
               {error ? <p role="alert" className="feedback error">{error}</p> : null}
@@ -139,6 +155,7 @@ export default function AuthForm() {
             {registering ? "Already have an account?" : "New to ResolveAI?"}
             <button className="mode-button" type="button" disabled={pending} onClick={() => {
               setMode(registering ? "login" : "register");
+              setShowPassword(false);
               setError("");
               setNotice("");
             }}>

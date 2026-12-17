@@ -59,6 +59,29 @@ body {
   font-weight: 400;
 }
 
+.password-field {
+  position: relative;
+}
+
+.password-field input {
+  padding-inline-end: 3rem;
+}
+
+.password-toggle {
+  position: absolute;
+  inset-block: 2px;
+  inset-inline-end: 2px;
+  display: grid;
+  width: 2.75rem;
+  place-items: center;
+  border-radius: 0.5rem;
+  color: var(--color-muted);
+}
+
+.password-toggle:hover:enabled {
+  color: var(--color-accent);
+}
+
 .primary-button {
   width: 100%;
   min-height: 3rem;
