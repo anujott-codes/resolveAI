@@ -1,0 +1,29 @@
+from alembic import context
+from sqlalchemy import create_engine, pool
+from sqlalchemy.engine import Connection
+
+from app.core.config import Settings
+from app.models.user import User
+
+target_metadata = User.metadata
+
+
+def run_with_connection(connection: Connection) -> None:
+    context.configure(connection=connection, target_metadata=target_metadata)
+    with context.begin_transaction():
+        context.run_migrations()
+
+
+if context.is_offline_mode():
+    context.configure(url=Settings().database_url, target_metadata=target_metadata, literal_binds=True)
+    with context.begin_transaction():
+        context.run_migrations()
+else:
+    connection = context.config.attributes.get("connection")
+    if connection is not None:
+        run_with_connection(connection)
+    else:
+        engine = create_engine(Settings().database_url, poolclass=pool.NullPool)
+        with engine.connect() as connection:
+            run_with_connection(connection)
+        engine.dispose()

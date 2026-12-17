@@ -1,0 +1,152 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
+
+const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
+
+type Identity = { id: string; name: string; email: string };
+type AccessToken = { access_token: string; expires_in: number };
+type SignedIn = { identity: Identity; expiresAt: number };
+
+export default function AuthForm() {
+  const [mode, setMode] = useState<"login" | "register">("login");
+  const [email, setEmail] = useState("");
+  const [session, setSession] = useState<SignedIn | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const registering = mode === "register";
+
+  useEffect(() => {
+    if (!session) return;
+
+    const timer = setTimeout(() => {
+      setSession(null);
+      setNotice("Your session expired. Sign in again to continue.");
+    }, Math.max(0, session.expiresAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [session]);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    setPending(true);
+    setError("");
+    setNotice("");
+
+    try {
+      const response = await fetch(`${apiUrl}/auth/${mode}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(Object.fromEntries(fields)),
+      });
+
+      if (response.status === 409) {
+        setError("An account already uses this email. Sign in instead.");
+        return;
+      }
+      if (response.status === 401) {
+        setError("Incorrect email or password.");
+        return;
+      }
+      if (response.status === 422) {
+        setError("Check your entries and try again.");
+        return;
+      }
+      if (!response.ok) {
+        setError("ResolveAI couldn’t complete the request. Try again.");
+        return;
+      }
+
+      form.reset();
+      if (registering) {
+        const identity: Identity = await response.json();
+        setEmail(identity.email);
+        setMode("login");
+        setNotice("Account created. Sign in to continue.");
+        return;
+      }
+
+      // The token is used for the identity request and never persisted in browser storage.
+      const token: AccessToken = await response.json();
+      const expiresAt = Date.now() + token.expires_in * 1000;
+      const identityResponse = await fetch(`${apiUrl}/auth/me`, {
+        headers: { Authorization: `Bearer ${token.access_token}` },
+        cache: "no-store",
+      });
+      if (!identityResponse.ok) {
+        setError(identityResponse.status === 401 ? "Sign in again to continue." : "Couldn’t load your account. Try again.");
+        return;
+      }
+      const identity: Identity = await identityResponse.json();
+      setSession({ identity, expiresAt });
+    } catch {
+      setError("Couldn’t reach ResolveAI. Try again.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <section className="auth-panel" aria-labelledby="auth-title">
+      {session ? (
+        <>
+          <h1 id="auth-title">Welcome, {session.identity.name}</h1>
+          <p className="mt-2 break-words text-muted">{session.identity.email}</p>
+          <button className="primary-button mt-7" type="button" onClick={() => {
+            setSession(null);
+            setNotice("You’ve signed out.");
+          }}>
+            Sign out
+          </button>
+        </>
+      ) : (
+        <>
+          <h1 id="auth-title">{registering ? "Create your account" : "Sign in"}</h1>
+          <form className="mt-7 grid gap-4" method="post" onSubmit={submit} aria-busy={pending}>
+            <fieldset className="grid min-w-0 gap-4" disabled={pending}>
+              {registering ? (
+                <label>
+                  Name
+                  <input name="name" autoComplete="name" required maxLength={100} />
+                </label>
+              ) : null}
+              <label>
+                Email address
+                <input name="email" type="email" autoComplete="username" required maxLength={254}
+                  value={email} onChange={(event) => setEmail(event.target.value)} />
+              </label>
+              <div className="grid gap-1.5">
+                <label>
+                  Password
+                  <input key={mode} name="password" type="password" required maxLength={128}
+                    minLength={registering ? 8 : undefined}
+                    autoComplete={registering ? "new-password" : "current-password"}
+                    aria-describedby={registering ? "password-hint" : undefined} />
+                </label>
+                {registering ? <span id="password-hint" className="text-sm font-normal text-muted">Use at least 8 characters.</span> : null}
+              </div>
+              {error ? <p role="alert" className="feedback error">{error}</p> : null}
+              {notice ? <p role="status" className="feedback">{notice}</p> : null}
+              <button className="primary-button" type="submit">
+                {pending ? "Please wait…" : registering ? "Create account" : "Sign in"}
+              </button>
+            </fieldset>
+          </form>
+          <div className="mt-5 flex flex-wrap items-center gap-x-2 border-t border-divider pt-3 text-sm text-muted">
+            {registering ? "Already have an account?" : "New to ResolveAI?"}
+            <button className="mode-button" type="button" disabled={pending} onClick={() => {
+              setMode(registering ? "login" : "register");
+              setError("");
+              setNotice("");
+            }}>
+              {registering ? "Sign in" : "Create an account"}
+            </button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
