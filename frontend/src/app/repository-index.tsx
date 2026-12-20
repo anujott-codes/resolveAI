@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 
+import InvestigationForm from "./investigation-form";
+
 type IndexStatus = {
   status: "not_indexed" | "pending" | "indexing" | "ready" | "unchanged" | "failed";
   active_commit_sha: string | null;
@@ -18,7 +20,10 @@ const labels = {
   failed: "Indexing failed",
 };
 
-export default function RepositoryIndex({ projectId, request }: {
+export default function RepositoryIndex({ projectId, request, issue, clearIssue, repository }: {
+  issue: { number: number; title: string } | null;
+  clearIssue: () => void;
+  repository: string;
   projectId: string;
   request: <T>(path: string, options?: RequestInit) => Promise<T>;
 }) {
@@ -67,21 +72,25 @@ export default function RepositoryIndex({ projectId, request }: {
   }
 
   return (
-    <section aria-labelledby="index-title" className="grid gap-2 rounded-xl border border-divider p-4">
-      <h3 id="index-title" className="font-semibold">Repository index</h3>
-      <p className="text-sm text-muted">Indexing sends Python code and file paths to Google Gemini, including private code.</p>
-      <p role="status" className="text-sm text-muted">
-        {index?.refreshing ? "Refreshing repository…" : index ? labels[index.status] : error ? "Status unavailable" : "Loading…"}
-      </p>
-      {sha && <p className="text-sm text-muted">
-        Indexed commit <code title={sha}>{sha.slice(0, 8)}</code> · {index.file_count} files · {index.chunk_count} chunks
-      </p>}
-      {(error || index?.error) && <p role="alert" className="feedback error">{error || index?.error}</p>}
-      {error ? <button type="button" className="mode-button justify-self-start" onClick={() => setAttempt(value => value + 1)}>
-        Retry loading status
-      </button> : index && <button type="button" className="mode-button justify-self-start" disabled={working} onClick={start}>
-        {sha ? "Refresh repository" : index.status === "failed" ? "Retry indexing" : "Index repository"}
-      </button>}
-    </section>
+    <>
+      <section aria-labelledby="index-title" className="grid gap-2 rounded-xl border border-divider p-4">
+        <h3 id="index-title" className="font-semibold">Repository index</h3>
+        <p className="text-sm text-muted">Indexing sends Python code and file paths to Google Gemini, including private code.</p>
+        <p role="status" className="text-sm text-muted">
+          {index?.refreshing ? "Refreshing repository…" : index ? labels[index.status] : error ? "Status unavailable" : "Loading…"}
+        </p>
+        {sha && <p className="text-sm text-muted">
+          Indexed commit <code title={sha}>{sha.slice(0, 8)}</code> · {index.file_count} files · {index.chunk_count} chunks
+        </p>}
+        {(error || index?.error) && <p role="alert" className="feedback error">{error || index?.error}</p>}
+        {error ? <button type="button" className="mode-button justify-self-start" onClick={() => setAttempt(value => value + 1)}>
+          Retry loading status
+        </button> : index && <button type="button" className="mode-button justify-self-start" disabled={working} onClick={start}>
+          {sha ? "Refresh repository" : index.status === "failed" ? "Retry indexing" : "Index repository"}
+        </button>}
+      </section>
+      <InvestigationForm key={sha ?? "unindexed"} base={base} repository={repository}
+        ready={Boolean(sha)} request={request} issue={issue} clearIssue={clearIssue} />
+    </>
   );
 }

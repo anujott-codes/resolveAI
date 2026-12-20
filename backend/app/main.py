@@ -13,6 +13,7 @@ from app.core.config import Settings
 from app.routers.auth import router as auth_router
 from app.routers.github import router as github_router
 from app.routers.indexing import router as indexing_router
+from app.routers.investigation import router as investigation_router
 from app.services.indexing import recover
 from app.services.github_client import GitHubClient, GitHubError
 
@@ -44,6 +45,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router)
     app.include_router(github_router)
     app.include_router(indexing_router)
+    app.include_router(investigation_router)
 
     @app.exception_handler(GitHubError)
     async def github_error(_: Request, exc: GitHubError) -> JSONResponse:

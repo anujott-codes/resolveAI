@@ -1,5 +1,6 @@
 import logging
 import shutil
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from hashlib import sha256
 from threading import Lock
@@ -150,3 +151,24 @@ def run_job(factory: sessionmaker[Session], settings: Settings, client: GitHubCl
             remove_artifacts(settings, previous)
             db.delete(previous)
             db.commit()
+
+
+@contextmanager
+def authorized_snapshot(service: GitHubService, user_id: UUID, project_id: UUID,
+                        snapshot_id: UUID | None = None):
+    slug, token = service.authorized_repository(user_id, project_id)
+    service.client.head(slug, token)
+    with reader_lock:
+        row = active(service.db, project_id)
+        if snapshot_id and (row is None or row.id != snapshot_id):
+            raise GitHubError(410, "The snapshot changed. Retry the investigation.")
+        if row is None:
+            raise GitHubError(409, "Index this repository first.")
+        try:
+            yield row
+        except GitHubError:
+            raise
+        except IndexFailure as exc:
+            raise GitHubError(409, str(exc)) from None
+        except Exception:
+            raise GitHubError(503, "Index unavailable. Refresh this project.") from None

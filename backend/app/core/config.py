@@ -13,6 +13,12 @@ class Settings(BaseSettings):
     chroma_storage_path: Path = Path("data/chroma")
     bm25_storage_path: Path = Path("data/bm25")
     gemini_api_key: SecretStr | None = None
+    llm_model: str = Field(default="gemini-3.8-flash", min_length=1)
+    llm_temperature: float | None = Field(default=None, ge=0, le=2)
+    agent_max_iterations: int = Field(default=6, ge=1, le=20)
+    agent_max_tool_calls: int = Field(default=12, ge=1, le=40)
+    agent_timeout_seconds: int = Field(default=120, ge=1, le=600)
+    agent_max_read_lines: int = Field(default=150, ge=1, le=500)
     embedding_model: Literal["gemini-embedding-2"] = "gemini-embedding-2"
     embedding_dimensions: int = Field(default=768, ge=128, le=3072)
     max_file_size_bytes: int = Field(default=1048576, gt=0)

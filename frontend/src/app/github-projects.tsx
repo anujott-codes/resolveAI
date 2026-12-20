@@ -60,6 +60,7 @@ export default function GitHubProjects({ token, apiUrl, onSessionExpired }: {
   const [repositories, setRepositories] = useState<Repository[] | null>(null);
   const [repositoryId, setRepositoryId] = useState("");
   const [projectId, setProjectId] = useState("");
+  const [selectedIssue, setSelectedIssue] = useState<Issue | null>(null);
   const [issues, setIssues] = useState<IssuePage | null>(null);
   const [issueState, setIssueState] = useState<"open" | "closed">("open");
   const [page, setPage] = useState(1);
@@ -128,6 +129,8 @@ export default function GitHubProjects({ token, apiUrl, onSessionExpired }: {
     });
     return () => controller.abort();
   }, [connection, issueAttempt, issueState, page, projectId, request]);
+
+  useEffect(() => { setSelectedIssue(null); }, [projectId, connection]);
 
   useEffect(() => () => activeOAuth.current?.abort(), []);
 
@@ -289,7 +292,9 @@ export default function GitHubProjects({ token, apiUrl, onSessionExpired }: {
           </li>)}
         </ul>
         {projectId && (connection?.connected
-          ? <RepositoryIndex key={projectId} projectId={projectId} request={request} />
+          ? <RepositoryIndex key={projectId} projectId={projectId} request={request}
+              repository={projects.find(project => project.id === projectId)?.full_name ?? ""}
+              issue={selectedIssue} clearIssue={() => setSelectedIssue(null)} />
           : <p className="text-sm text-muted">Connect GitHub to index this project.</p>)}
         {projectId && <section aria-labelledby="issues-title" className="grid gap-2">
           <h3 id="issues-title" className="font-semibold">Issues</h3>
@@ -312,10 +317,15 @@ export default function GitHubProjects({ token, apiUrl, onSessionExpired }: {
             {issues && <>
               {issues.items.length === 0 ? <p className="text-sm text-muted">No issues on this page.</p> :
                 <ul className="grid gap-2 text-sm">
-                  {issues.items.map((issue) => <li key={issue.number}>
+                  {issues.items.map((issue) => <li key={issue.number} className="flex items-center justify-between gap-3">
                     <a className="break-words text-accent underline" href={issueLink(issue.html_url)} target="_blank" rel="noreferrer">
                       #{issue.number} {issue.title}
                     </a>
+                    <button type="button" className="mode-button" aria-label={`Investigate issue #${issue.number}`}
+                      onClick={() => {
+                        setSelectedIssue(issue);
+                        document.getElementById("investigation-query")?.focus();
+                      }}>Investigate</button>
                   </li>)}
                 </ul>}
               {(page > 1 || issues.has_more) && <div className="flex flex-wrap gap-x-4">

@@ -1,6 +1,6 @@
 # ResolveAI
 
-ResolveAI is a conversational GitHub workspace in development. Register and sign in, connect GitHub, create a project from an accessible repository, browse its issues, and index Python code for hybrid search through the API.
+ResolveAI is a conversational GitHub workspace in development. Register and sign in, connect GitHub, create a project from an accessible repository, browse its issues, index Python code, and investigate a GitHub issue or repository question with source citations.
 
 ## Local setup
 
@@ -98,6 +98,39 @@ A duplicate build or search before indexing returns 409. A retired commit return
 - PostgreSQL stores snapshot state. Source, vectors and tokens live under `backend/data/` by project and snapshot UUID. Treat these files as private plaintext. Keep storage paths stable and outside version control. Set paths, limits, token budget, overlap and ranking parameters in `backend/.env` using `backend/.env.example`. The default limits are 1 MiB per Python file, 256 MiB total tracked regular files (checked after cloning), 50,000 chunks, and 220 estimated tokens per chunk. Chunking estimates token counts locally from word and punctuation counts and UTF-8 length.
 - A changed SHA or chunking configuration triggers a complete rebuild. The active snapshot switches in a database transaction after validation. Old artifacts are removed, so only the current snapshot can be read. Allow disk space for both copies during refresh. Before changing storage roots or downgrading past migration 0003, disconnect to clean up local data.
 
+## Investigations
+
+Run `uv sync` in `backend/` and restart FastAPI after upgrading. Use the existing `GEMINI_API_KEY` with access to embeddings and a Gemini model supporting function calls and structured responses. No additional migration or reindex is required for an existing healthy Phase 3 index.
+
+Select an indexed project. Enter a question under **Investigate repository** or choose **Investigate** beside an issue, optionally add instructions, and submit. **Clear** removes the issue. Numbered source links open GitHub at the exact indexed commit and lines. Each request is independent. Results are transient, and switching projects clears them.
+
+**Data sharing** — Gemini receives the question, selected or requested issue text, file paths and retrieved excerpts, potentially including private code. Only use data you are authorized to share. Multiple model calls and search embeddings can incur charges. Keep credentials out of questions and repository contents.
+
+Send an authenticated `POST /projects/{project_id}/investigate` with a JSON body containing a nonblank `query` (up to 4,000 characters), a positive `issue_number`, or both. For example, to focus an investigation on one symptom, send
+
+```json
+{"issue_number": 42, "query": "Which validation branch rejects this input, and what should change?"}
+```
+
+The response has `answer`, `commit_sha`, `citations`, `warnings` and a status of `completed`, `partial` or `insufficient_evidence`. Each citation includes its `id`, `commit_sha`, `file_path`, `start_line` and `end_line`. Pass the last four fields to the existing source endpoint to check it. Index first on 409. Retry against the new snapshot on 410. Check GitHub issue access on 502, provider configuration or availability on 503, and try a narrower question on 504.
+
+One LangGraph agent chooses among hybrid search, filtered Python path listing, exact range reads and the existing FastMCP issue tools. The server checks repository access, binds the tools to one project and pins the active snapshot. A final model call without tools composes the answer from collected results. The backend checks evidence IDs, exact quotes and full source ranges against Git before returning citations. It drops unsupported references and labels proposed changes and inferred explanations separately.
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `LLM_MODEL` | `gemini-3.8-flash` | Investigation model, independent of embeddings |
+| `LLM_TEMPERATURE` | Unset | Optional for models with adjustable sampling. Leave unset for Gemini 3.8 Flash. |
+| `AGENT_MAX_ITERATIONS` | 6 | Model decision rounds before final synthesis |
+| `AGENT_MAX_TOOL_CALLS` | 12 | Includes fetching the selected issue and repeated calls |
+| `AGENT_TIMEOUT_SECONDS` | 120 | Overall investigation deadline |
+| `AGENT_MAX_READ_LINES` | 150 | Maximum inclusive source range per read |
+
+### Limitations
+
+- Exact quotes establish that cited text exists. A model can still misinterpret code, overstate a cause, or miss relevant files. Review each explanation against its citations and test proposed edits manually. ResolveAI never applies changes, runs repository code or writes to GitHub during investigation.
+- The indexed SHA may lag GitHub. Issues are fetched live and may describe a different revision. Refresh when needed. An investigation stops if its snapshot is replaced.
+- File discovery covers eligible Python paths. Source reads can reject empty or undecodable files. The agent limits issue bodies to 8,000 characters, path pages to 50 names and hybrid search to at most five hits per call. Large ranges may require narrower reads. Timeouts or provider failures can prevent synthesis even after tools succeeded.
+
 ## Verification
 
 With PostgreSQL running, run the backend tests from `backend/`. Replace the password placeholder with your local password, or use a separate PostgreSQL test database. Tests use a disposable, randomly named schema and leave the application's tables alone.
@@ -107,10 +140,18 @@ uv run alembic check
 TEST_DATABASE_URL='postgresql+psycopg://resolveai:<local-password>@127.0.0.1:5432/resolveai' uv run pytest
 ```
 
-Tests use temporary Git repositories, mocked GitHub and Gemini responses, and real local Chroma. They require no API keys and make no live provider requests.
+Tests use temporary Git repositories, mocked GitHub and Gemini responses, a scripted model running through the real LangGraph workflow, and real local Chroma. They require no API keys and make no live provider requests.
 
 For a live private access check, select an authorized private Python repository, index it, search for a known function and compare the returned source with GitHub at that exact SHA. Refresh once without changes, then again after an upstream commit. Verify the old SHA no longer resolves, disconnect, reconnect and confirm the project needs indexing again.
 
 From `frontend/`, run `npm run typecheck` and `npm run build`. In the browser, verify signup, duplicate-email handling, an incorrect password, sign-in with the saved name, sign-out, and a reload of the signed-in page. Backend tests mock GitHub. For a live check with the development GitHub App, connect and browse repositories, create a project, switch between open and closed issues, disconnect, and delete the project. Sign in with a second ResolveAI account and verify its project list excludes the first account’s project.
+
+For a deliberate live investigation check, use an authorized public Python project and an issue with an identifiable code path. Verify each citation against the indexed SHA, compare the suggested fix with the source, then submit a separate question without an issue. Check that unsupported claims are identified and that switching projects clears results. Never execute the indexed project.
+
+### Phase 4 smoke check
+
+On 2026-12-20, `uv run pytest -q` passed 50 tests with the test database configured. `uv run alembic check` found no pending operations. Frontend type checking and `npm run build -- --webpack` passed. The default Turbopack worker could not bind a local port in the test environment. A mobile Chromium check used mocked API responses.
+
+The live Gemini check used [python-dotenv issue #776](https://github.com/theskumar/python-dotenv/issues/776) and [snapshot 4fbc6ff](https://github.com/theskumar/python-dotenv/tree/4fbc6ff07215367ece731006855e732d1405992c). The endpoint test used public GitHub data with simulated GitHub sign-in and repository access. The issue response reached its investigation limit and returned a partial answer with citations to the unquoted write in `set_key` and error handling in `set_value`. After tuning the search instructions, a separate graph run on the cached snapshot located the default search behavior in `load_dotenv` and `find_dotenv`. These checks establish behavior for two inputs only. No suggested fix was applied or executed.
 
 Run `docker compose down` from the repository root to stop PostgreSQL. The named volume keeps the account data across restarts.

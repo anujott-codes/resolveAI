@@ -38,7 +38,7 @@ def clone(root: Path, slug: str, token: str, sha: str) -> None:
         raise IndexFailure("Repository HEAD changed during indexing. Refresh and retry.")
 
 
-def files(root: Path, sha: str, settings: Settings, path: str | None = None) -> Iterator[tuple[str, str]]:
+def tree(root: Path, sha: str, settings: Settings, path: str | None = None) -> Iterator[tuple[str, str]]:
     if path is not None and not eligible(path):
         return
     entries = git(root, "ls-tree", "-rzl", sha, "--", *([path] if path else []))
@@ -56,6 +56,11 @@ def files(root: Path, sha: str, settings: Settings, path: str | None = None) -> 
         name = raw.decode(errors="surrogateescape")
         if not eligible(name) or int(size) > settings.max_file_size_bytes or (path and name != path):
             continue
-        source = decode_source(git(root, "cat-file", "blob", oid.decode()))
+        yield name, oid.decode()
+
+
+def files(root: Path, sha: str, settings: Settings, path: str | None = None) -> Iterator[tuple[str, str]]:
+    for name, oid in tree(root, sha, settings, path):
+        source = decode_source(git(root, "cat-file", "blob", oid))
         if source and source.strip():
             yield name, source
