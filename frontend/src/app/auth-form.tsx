@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
+import GitHubProjects from "./github-projects";
 
 const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
 
 type Identity = { id: string; name: string; email: string };
 type AccessToken = { access_token: string; expires_in: number };
-type SignedIn = { identity: Identity; expiresAt: number };
+type SignedIn = { identity: Identity; expiresAt: number; accessToken: string };
 
 export default function AuthForm() {
   const [mode, setMode] = useState<"login" | "register">("login");
@@ -71,7 +72,7 @@ export default function AuthForm() {
         return;
       }
 
-      // The token is used for the identity request and never persisted in browser storage.
+      // Keep the token in React state for authenticated requests.
       const token: AccessToken = await response.json();
       const expiresAt = Date.now() + token.expires_in * 1000;
       const identityResponse = await fetch(`${apiUrl}/auth/me`, {
@@ -83,7 +84,7 @@ export default function AuthForm() {
         return;
       }
       const identity: Identity = await identityResponse.json();
-      setSession({ identity, expiresAt });
+      setSession({ identity, expiresAt, accessToken: token.access_token });
     } catch {
       setError("Couldn’t reach ResolveAI. Try again.");
     } finally {
@@ -103,6 +104,10 @@ export default function AuthForm() {
           }}>
             Sign out
           </button>
+          <GitHubProjects token={session.accessToken} apiUrl={apiUrl} onSessionExpired={() => {
+            setSession(null);
+            setNotice("Your session expired. Sign in again to continue.");
+          }} />
         </>
       ) : (
         <>

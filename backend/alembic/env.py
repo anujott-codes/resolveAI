@@ -3,9 +3,10 @@ from sqlalchemy import create_engine, pool
 from sqlalchemy.engine import Connection
 
 from app.core.config import Settings
-from app.models.user import User
+from app.core.database import Base
+from app.models import github, user
 
-target_metadata = User.metadata
+target_metadata = Base.metadata
 
 
 def run_with_connection(connection: Connection) -> None:

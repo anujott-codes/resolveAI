@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,6 +11,8 @@ from sqlalchemy.orm import sessionmaker
 
 from app.core.config import Settings
 from app.routers.auth import router as auth_router
+from app.routers.github import router as github_router
+from app.services.github_client import GitHubClient, GitHubError
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -17,9 +20,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     engine = create_engine(settings.database_url, pool_pre_ping=True, hide_parameters=True)
 
     @asynccontextmanager
-    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         try:
-            yield
+            with httpx.Client(timeout=httpx.Timeout(10, connect=3)) as http:
+                app.state.github_client = GitHubClient(http)
+                yield
         finally:
             engine.dispose()
 
@@ -29,10 +34,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[settings.frontend_origin],
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
     )
     app.include_router(auth_router)
+    app.include_router(github_router)
+
+    @app.exception_handler(GitHubError)
+    async def github_error(_: Request, exc: GitHubError) -> JSONResponse:
+        return JSONResponse(status_code=exc.status, content={"detail": exc.detail}, headers={"Cache-Control": "no-store"})
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(_: Request, exc: RequestValidationError) -> JSONResponse:
