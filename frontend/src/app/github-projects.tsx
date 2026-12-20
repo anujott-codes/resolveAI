@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import RepositoryIndex from "./repository-index";
+
 type Connection = { connected: boolean; login: string | null };
 type Repository = { id: number; full_name: string; private: boolean };
 type Project = { id: string; full_name: string };
@@ -178,6 +180,7 @@ export default function GitHubProjects({ token, apiUrl, onSessionExpired }: {
   }
 
   function disconnect() {
+    if (!window.confirm("Disconnect GitHub and delete local source and indexes for all your projects? Projects will remain. Reindex after reconnecting.")) return;
     void run("disconnect", async () => {
       const result = await request<{ revocation: string }>("/github/connection", { method: "DELETE" });
       setConnection({ connected: false, login: null });
@@ -285,6 +288,9 @@ export default function GitHubProjects({ token, apiUrl, onSessionExpired }: {
               onClick={() => deleteProject(project)}>Delete</button>
           </li>)}
         </ul>
+        {projectId && (connection?.connected
+          ? <RepositoryIndex key={projectId} projectId={projectId} request={request} />
+          : <p className="text-sm text-muted">Connect GitHub to index this project.</p>)}
         {projectId && <section aria-labelledby="issues-title" className="grid gap-2">
           <h3 id="issues-title" className="font-semibold">Issues</h3>
           {!connection?.connected ? <p className="text-sm text-muted">Connect GitHub to view issues.</p> : <>

@@ -1,3 +1,6 @@
+from pathlib import Path
+from typing import Literal
+
 from cryptography.fernet import Fernet
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -5,6 +8,21 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", hide_input_in_errors=True)
+
+    repository_storage_path: Path = Path("data/repositories")
+    chroma_storage_path: Path = Path("data/chroma")
+    bm25_storage_path: Path = Path("data/bm25")
+    gemini_api_key: SecretStr | None = None
+    embedding_model: Literal["gemini-embedding-2"] = "gemini-embedding-2"
+    embedding_dimensions: int = Field(default=768, ge=128, le=3072)
+    max_file_size_bytes: int = Field(default=1048576, gt=0)
+    max_repository_bytes: int = Field(default=268435456, gt=0)
+    max_index_chunks: int = Field(default=50000, gt=0)
+    chunk_max_tokens: int = Field(default=220, ge=16, le=1500)
+    chunk_overlap_lines: int = Field(default=5, ge=0, le=50)
+    retrieval_top_k: int = Field(default=5, ge=1, le=50)
+    retrieval_candidates: int = Field(default=20, ge=1, le=100)
+    rrf_k: int = Field(default=60, gt=0)
 
     database_url: str
     jwt_secret: SecretStr

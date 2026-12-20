@@ -51,6 +51,8 @@ class MockGitHub:
             assert request.headers["Authorization"].startswith("Basic ")
             return httpx.Response(self.revoke_status)
         assert request.headers["Authorization"] == f"Bearer {TOKEN}"
+        if path == "/repos/org/example/commits/HEAD":
+            return httpx.Response(200, json={"sha": self.sha})
         if path == "/user":
             return httpx.Response(200, json={"id": 44, "login": "octocat"})
         if path == "/user/installations":
@@ -79,6 +81,8 @@ def github(settings: Settings, session: Session) -> Iterator[tuple[TestClient, M
         github_client_id="test-app", github_client_secret="test-app-secret", github_token_key=Fernet.generate_key().decode(),
     )
     app = create_app(configured)
+    app.state.session_factory = sessionmaker(bind=session.get_bind(), expire_on_commit=False,
+                                             join_transaction_mode="create_savepoint")
     app.dependency_overrides[get_session] = lambda: session
     provider = MockGitHub()
     with TestClient(app) as client, httpx.Client(transport=httpx.MockTransport(provider)) as http:

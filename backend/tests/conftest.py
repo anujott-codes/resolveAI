@@ -10,7 +10,7 @@ from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine, make_url
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.schema import CreateSchema, DropSchema
 
 from app.core.config import Settings
@@ -58,6 +58,8 @@ def session(engine: Engine) -> Iterator[Session]:
 @pytest.fixture
 def client(settings: Settings, session: Session) -> Iterator[TestClient]:
     app = create_app(settings)
+    app.state.session_factory = sessionmaker(bind=session.get_bind(), expire_on_commit=False,
+                                             join_transaction_mode="create_savepoint")
     app.dependency_overrides[get_session] = lambda: session
     with TestClient(app) as client:
         yield client

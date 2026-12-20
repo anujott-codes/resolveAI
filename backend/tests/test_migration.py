@@ -34,3 +34,15 @@ def test_github_migration_preserves_phase_one_schema(engine: Engine) -> None:
             set(constraint["column_names"]) for constraint in metadata.get_unique_constraints("projects")
         ]
         command.check(config)
+
+
+def test_snapshot_migration(engine: Engine) -> None:
+    config = Config(Path(__file__).resolve().parents[1] / "alembic.ini")
+    with engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.downgrade(config, "0002")
+        assert inspect(connection).has_table("projects")
+        assert not inspect(connection).has_table("repository_snapshots")
+        command.upgrade(config, "head")
+        assert inspect(connection).has_table("repository_snapshots")
+        command.check(config)

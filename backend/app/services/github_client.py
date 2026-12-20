@@ -147,3 +147,11 @@ class GitHubClient:
         if issue.pull_request is not None:
             raise GitHubError(404, "GitHub issue not found.")
         return issue
+
+    def head(self, slug: str, token: str) -> str:
+        response = self.get(f"/repos/{slug}/commits/HEAD", token)
+        return parse_response(response, RepositoryHead).sha
+
+
+class RepositoryHead(BaseModel):
+    sha: str = Field(pattern=r"^[0-9a-f]{40}$")

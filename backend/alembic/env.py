@@ -4,7 +4,7 @@ from sqlalchemy.engine import Connection
 
 from app.core.config import Settings
 from app.core.database import Base
-from app.models import github, user
+from app.models import github, indexing, user
 
 target_metadata = Base.metadata
 

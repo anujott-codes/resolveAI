@@ -12,6 +12,8 @@ from sqlalchemy.orm import sessionmaker
 from app.core.config import Settings
 from app.routers.auth import router as auth_router
 from app.routers.github import router as github_router
+from app.routers.indexing import router as indexing_router
+from app.services.indexing import recover
 from app.services.github_client import GitHubClient, GitHubError
 
 
@@ -22,6 +24,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         try:
+            with app.state.session_factory() as db:
+                recover(db, settings)
             with httpx.Client(timeout=httpx.Timeout(10, connect=3)) as http:
                 app.state.github_client = GitHubClient(http)
                 yield
@@ -39,6 +43,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.include_router(auth_router)
     app.include_router(github_router)
+    app.include_router(indexing_router)
 
     @app.exception_handler(GitHubError)
     async def github_error(_: Request, exc: GitHubError) -> JSONResponse:

@@ -188,7 +188,7 @@ class GitHubService:
         self.db.delete(self.project(user_id, project_id))
         self.db.commit()
 
-    def issue_repository(self, user_id: UUID, project_id: UUID) -> tuple[str, str]:
+    def authorized_repository(self, user_id: UUID, project_id: UUID) -> tuple[str, str]:
         project = self.project(user_id, project_id)
         token = self.token(user_id)
         slug = self.repository(token, project.repository_id).full_name
@@ -197,9 +197,9 @@ class GitHubService:
         return slug, token
 
     def issues(self, user_id: UUID, project_id: UUID, state: IssueState, page: int) -> IssuePage:
-        slug, token = self.issue_repository(user_id, project_id)
+        slug, token = self.authorized_repository(user_id, project_id)
         return self.client.issues(slug, token, state, page)
 
     def issue(self, user_id: UUID, project_id: UUID, number: int) -> Issue:
-        slug, token = self.issue_repository(user_id, project_id)
+        slug, token = self.authorized_repository(user_id, project_id)
         return self.client.issue(slug, token, number)

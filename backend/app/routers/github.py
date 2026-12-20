@@ -9,6 +9,7 @@ from app.schemas.github import (
     ConnectionStatus, DisconnectResult, IssuePage, IssueState, OAuthCallback, OAuthStart, ProjectCreate,
     ProjectIdentity, Repository,
 )
+from app.services import indexing
 from app.services.github import GitHubService
 
 router = APIRouter(tags=["github and projects"])
@@ -40,7 +41,11 @@ def complete_connection(data: OAuthCallback, user: CurrentUser, service: Service
 
 @router.delete("/github/connection")
 def disconnect(user: CurrentUser, service: Service) -> DisconnectResult:
-    return service.disconnect(user.id)
+    with indexing.build_lock, indexing.reader_lock:
+        service.lock_user(user.id)
+        for project in service.projects(user.id):
+            indexing.purge(service, project.id)
+        return service.disconnect(user.id)
 
 
 @router.get("/github/repositories")
@@ -60,7 +65,11 @@ def create_project(data: ProjectCreate, user: CurrentUser, service: Service) -> 
 
 @router.delete("/projects/{project_id}", status_code=204)
 def delete_project(project_id: UUID, user: CurrentUser, service: Service) -> None:
-    service.delete_project(user.id, project_id)
+    with indexing.build_lock, indexing.reader_lock:
+        service.lock_user(user.id)
+        service.project(user.id, project_id)
+        indexing.purge(service, project_id)
+        service.delete_project(user.id, project_id)
 
 
 @router.get("/projects/{project_id}/issues")
