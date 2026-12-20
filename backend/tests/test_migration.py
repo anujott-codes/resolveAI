@@ -46,3 +46,15 @@ def test_snapshot_migration(engine: Engine) -> None:
         command.upgrade(config, "head")
         assert inspect(connection).has_table("repository_snapshots")
         command.check(config)
+
+
+def test_chat_migration(engine: Engine) -> None:
+    config = Config(Path(__file__).resolve().parents[1] / "alembic.ini")
+    with engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.downgrade(config, "0003")
+        tables = {"chats", "messages", "pending_actions"}
+        assert not tables.intersection(inspect(connection).get_table_names())
+        command.upgrade(config, "head")
+        assert tables <= set(inspect(connection).get_table_names())
+        command.check(config)

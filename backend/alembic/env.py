@@ -4,13 +4,19 @@ from sqlalchemy.engine import Connection
 
 from app.core.config import Settings
 from app.core.database import Base
-from app.models import github, indexing, user
+from app.models import chat, github, indexing, user
 
 target_metadata = Base.metadata
 
 
+def include_name(name, kind, parents):
+    return kind != "table" or name not in {
+        "checkpoints", "checkpoint_blobs", "checkpoint_writes", "checkpoint_migrations",
+    }
+
+
 def run_with_connection(connection: Connection) -> None:
-    context.configure(connection=connection, target_metadata=target_metadata)
+    context.configure(connection=connection, target_metadata=target_metadata, include_name=include_name)
     with context.begin_transaction():
         context.run_migrations()
 

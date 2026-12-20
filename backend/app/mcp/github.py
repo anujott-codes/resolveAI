@@ -39,3 +39,20 @@ def create_github_mcp(
                 raise ToolError(exc.detail) from None
 
     return server
+
+
+def approved_issue_mcp(client: GitHubClient, slug: str, token: str, number: int, kind: str, value: str) -> FastMCP:
+    """A single-use capability constructed from an already claimed database action."""
+    server = FastMCP("Approved issue action")
+    used = False
+
+    @server.tool
+    def execute_approved_action() -> str:
+        """Execute the fixed, approved issue action once."""
+        nonlocal used
+        if used:
+            raise ToolError("Already dispatched.")
+        used = True
+        return client.issue_write(slug, token, number, kind, value)
+
+    return server

@@ -1,4 +1,5 @@
 import json
+from collections.abc import Awaitable, Callable
 from typing import TypedDict
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
@@ -28,11 +29,16 @@ def create_model(settings: Settings) -> ChatGoogleGenerativeAI:
     )
 
 
-def build_graph(run: Investigation, tools: dict[str, BaseTool]):
+Finalizer = Callable[[list[dict]], Awaitable[Draft]]
+Activity = Callable[[str], None]
+
+
+def build_graph(run: Investigation, tools: dict[str, BaseTool], *,
+                finalize_chat: Finalizer | None = None, activity: Activity | None = None):
     settings = run.settings
     model = create_model(settings)
     agent = model.bind_tools(list(tools.values()))
-    writer = model.with_structured_output(Draft)
+    writer = None if finalize_chat else model.with_structured_output(Draft)
     seen: set[str] = set()
 
     async def investigate(state: State):
@@ -66,6 +72,8 @@ def build_graph(run: Investigation, tools: dict[str, BaseTool]):
             else:
                 seen.add(key)
                 try:
+                    if activity and name in tools:
+                        activity(name)
                     result = await tools[name].ainvoke(args)
                 except GitHubError as exc:
                     if exc.status != 503:
@@ -91,6 +99,8 @@ def build_graph(run: Investigation, tools: dict[str, BaseTool]):
     async def finalize(state: State):
         # Start a clean synthesis request without model scratch text or pending tool calls.
         context = [json.loads(m.content) for m in state["messages"] if isinstance(m, (HumanMessage, ToolMessage))]
+        if finalize_chat:
+            return {"draft": await finalize_chat(context)}
         try:
             draft = await writer.ainvoke([SystemMessage(FINALIZE), HumanMessage(json.dumps(context, ensure_ascii=False))])
             return {"draft": Draft.model_validate(draft)}
@@ -105,15 +115,22 @@ def build_graph(run: Investigation, tools: dict[str, BaseTool]):
     graph.add_conditional_edges("investigate", route)
     graph.add_conditional_edges("tools", after_tools)
     graph.add_edge("finalize", END)
-    return graph.compile()
+    return graph.compile(checkpointer=False)
 
 
-async def investigate(run: Investigation, tools: dict[str, BaseTool], question: str, issue: dict | None) -> Draft:
+async def investigate(run: Investigation, tools: dict[str, BaseTool], question: str, issue: dict | None, *,
+                      memory: dict | None = None, finalize_chat: Finalizer | None = None,
+                      activity: Activity | None = None) -> Draft:
     budget = (f" You have {run.settings.agent_max_iterations} rounds and "
               f"{run.settings.agent_max_tool_calls - int(issue is not None)} remaining tool calls. "
               f"Read at most {run.settings.agent_max_read_lines} lines per call.")
-    messages = [SystemMessage(INVESTIGATE + budget), HumanMessage(json.dumps({"query": question, "issue": issue}))]
-    graph = build_graph(run, tools)
+    inputs = {"query": question, "issue": issue}
+    if memory is not None:
+        inputs["conversation"] = memory
+        budget += " Use conversation for context only. For follow-ups use supplied current evidence when sufficient. " \
+                  "Do not repeat searches unnecessarily. Reinvestigate changed code. User reports are not verified facts."
+    messages = [SystemMessage(INVESTIGATE + budget), HumanMessage(json.dumps(inputs))]
+    graph = build_graph(run, tools, finalize_chat=finalize_chat, activity=activity)
     result = await graph.ainvoke(
         State(messages=messages, iterations=0, calls=int(issue is not None), draft=None),
         config={"recursion_limit": 2 * run.settings.agent_max_iterations + 4},

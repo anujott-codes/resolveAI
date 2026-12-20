@@ -101,6 +101,9 @@ class GitHubService:
             raise GitHubError(400, "GitHub authorization was canceled or replaced. Start again.")
 
         previous = self.db.get(GitHubConnection, user_id)
+        if previous:
+            from app.services.chats import invalidate
+            invalidate(self.db, user=user_id)
         previous_token = previous.encrypted_token if previous else None
         self.db.merge(GitHubConnection(
             user_id=user_id, github_user_id=account.id, login=account.login,
@@ -185,7 +188,15 @@ class GitHubService:
         return project
 
     def delete_project(self, user_id: UUID, project_id: UUID) -> None:
-        self.db.delete(self.project(user_id, project_id))
+        from app.models.chat import Chat
+        from app.services.chats import clear_thread
+        project = self.project(user_id, project_id)
+        for chat in self.db.scalars(select(Chat.id).where(Chat.project_id == project.id).with_for_update()):
+            clear_thread(self.db, chat)
+        from app.services.indexing import purge
+        purge(self, project_id)
+        self.db.flush()
+        self.db.delete(project)
         self.db.commit()
 
     def authorized_repository(self, user_id: UUID, project_id: UUID) -> tuple[str, str]:

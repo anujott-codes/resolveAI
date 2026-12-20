@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     agent_max_iterations: int = Field(default=6, ge=1, le=20)
     agent_max_tool_calls: int = Field(default=12, ge=1, le=40)
     agent_timeout_seconds: int = Field(default=120, ge=1, le=600)
+    chat_context_turns: int = Field(default=6, ge=1, le=30)
+    chat_context_chars: int = Field(default=16000, ge=1000, le=100000)
+    action_ttl_minutes: int = Field(default=15, ge=1, le=60)
     agent_max_read_lines: int = Field(default=150, ge=1, le=500)
     embedding_model: Literal["gemini-embedding-2"] = "gemini-embedding-2"
     embedding_dimensions: int = Field(default=768, ge=128, le=3072)

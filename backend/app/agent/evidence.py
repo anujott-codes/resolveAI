@@ -38,10 +38,12 @@ def register(evidence: dict[str, Source], source: Source) -> dict:
 
 
 def validate(settings: Settings, row: Snapshot, evidence: dict[str, Source],
-             draft: Draft, warnings: list[str]) -> InvestigationResponse:
+             draft: Draft, warnings: list[str], *,
+             citations: dict[str, Citation] | None = None, conversational: bool = False) -> InvestigationResponse:
     """Resolve model references only through source actually returned during this run."""
     checked: dict[str, bool] = {}
-    citations: dict[str, Citation] = {}
+    if citations is None:
+        citations = {}
     paragraphs = []
     labels = {"hypothesis": "Possible explanation", "suggestion": "Suggested change"}
     for passage in draft.passages:
@@ -71,7 +73,7 @@ def validate(settings: Settings, row: Snapshot, evidence: dict[str, Source],
             text = f"{labels[passage.kind]} — {text}"
         paragraphs.append(" ".join([text, *markers]))
 
-    if not citations:
+    if not citations and not conversational:
         paragraphs.insert(0, "I couldn’t verify an answer from this snapshot. Share a relevant file, traceback or reproduction steps.")
     return InvestigationResponse(
         status="insufficient_evidence" if not citations else "partial" if warnings else "completed",

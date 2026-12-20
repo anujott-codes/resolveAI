@@ -6,14 +6,17 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from app.core.config import Settings
 from app.routers.auth import router as auth_router
+from app.routers.chats import router as chat_router
 from app.routers.github import router as github_router
 from app.routers.indexing import router as indexing_router
 from app.routers.investigation import router as investigation_router
+from app.services.chats import recover_chats
 from app.services.indexing import recover
 from app.services.github_client import GitHubClient, GitHubError
 
@@ -27,9 +30,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             with app.state.session_factory() as db:
                 recover(db, settings)
-            with httpx.Client(timeout=httpx.Timeout(10, connect=3)) as http:
-                app.state.github_client = GitHubClient(http)
-                yield
+                recover_chats(db)
+            uri = engine.url.set(drivername="postgresql").render_as_string(hide_password=False)
+            async with AsyncPostgresSaver.from_conn_string(uri) as saver:
+                await saver.setup()
+                app.state.checkpointer = saver
+                with httpx.Client(timeout=httpx.Timeout(10, connect=3)) as http:
+                    app.state.github_client = GitHubClient(http)
+                    yield
         finally:
             engine.dispose()
 
@@ -39,10 +47,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[settings.frontend_origin],
-        allow_methods=["GET", "POST", "DELETE"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
     )
     app.include_router(auth_router)
+    app.include_router(chat_router)
     app.include_router(github_router)
     app.include_router(indexing_router)
     app.include_router(investigation_router)

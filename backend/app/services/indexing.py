@@ -128,6 +128,8 @@ def run_job(factory: sessionmaker[Session], settings: Settings, client: GitHubCl
                 raise IndexFailure("Repository changed during indexing. Please retry.")
             with reader_lock:
                 if previous and not unchanged:
+                    from app.services.chats import invalidate
+                    invalidate(db, project=row.project_id)
                     previous.is_active = False
                     db.flush()
                 row.status = "unchanged" if unchanged else "ready"

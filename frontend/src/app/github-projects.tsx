@@ -90,6 +90,7 @@ export default function GitHubProjects({ token, apiUrl, onSessionExpired }: {
       const problem = await response.json().catch(() => null);
       throw new Error(typeof problem?.detail === "string" ? problem.detail : "ResolveAI couldn’t complete the request.");
     }
+    if (response.headers.get("content-type")?.startsWith("text/event-stream")) return response as T;
     return response.status === 204 ? undefined as T : response.json();
   }, [apiUrl, token]);
 

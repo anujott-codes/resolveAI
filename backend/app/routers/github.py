@@ -45,6 +45,8 @@ def disconnect(user: CurrentUser, service: Service) -> DisconnectResult:
         service.lock_user(user.id)
         for project in service.projects(user.id):
             indexing.purge(service, project.id)
+        from app.services.chats import invalidate
+        invalidate(service.db, user=user.id)
         return service.disconnect(user.id)
 
 
@@ -68,7 +70,6 @@ def delete_project(project_id: UUID, user: CurrentUser, service: Service) -> Non
     with indexing.build_lock, indexing.reader_lock:
         service.lock_user(user.id)
         service.project(user.id, project_id)
-        indexing.purge(service, project_id)
         service.delete_project(user.id, project_id)
 
 

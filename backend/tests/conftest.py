@@ -38,7 +38,11 @@ def engine(settings: Settings) -> Iterator[Engine]:
         with scoped.begin() as connection:
             config.attributes["connection"] = connection
             command.upgrade(config, "head")
+        original = settings.database_url
+        settings.database_url = make_url(original).update_query_dict(
+            {"options": f"-csearch_path={schema}"}).render_as_string(hide_password=False)
         yield scoped
+        settings.database_url = original
     finally:
         scoped.dispose()
         with admin.begin() as connection:

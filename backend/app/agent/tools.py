@@ -12,12 +12,13 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.agent.evidence import register
 from app.core.config import Settings
 from app.ingestion.repository import tree
+from app.models.github import GitHubConnection
 from app.retrieval.search import read, search
 from app.retrieval.vector_store import paths
 from app.schemas.github import IssueState
 from app.schemas.indexing import SearchRequest, Source
 from app.services.github import GitHubService
-from app.services.github_client import GitHubClient
+from app.services.github_client import GitHubClient, GitHubError
 from app.services.indexing import authorized_snapshot
 
 
@@ -29,6 +30,7 @@ class Investigation:
     settings: Settings
     github: GitHubClient
     snapshot_id: UUID | None = None
+    github_user_id: int | None = None
     evidence: dict[str, Source] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
 
@@ -37,6 +39,10 @@ class Investigation:
         with self.sessions() as db:
             service = GitHubService(db, self.settings, self.github)
             with authorized_snapshot(service, self.user_id, self.project_id, self.snapshot_id) as row:
+                if self.github_user_id is not None:
+                    account = db.get(GitHubConnection, self.user_id)
+                    if not account or account.github_user_id != self.github_user_id:
+                        raise GitHubError(409, "GitHub account changed. Reopen this chat.")
                 yield row
 
     def pin(self) -> None:

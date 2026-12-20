@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import InvestigationForm from "./investigation-form";
+import ChatForm from "./chat-form";
 
 type IndexStatus = {
   status: "not_indexed" | "pending" | "indexing" | "ready" | "unchanged" | "failed";
@@ -89,8 +89,8 @@ export default function RepositoryIndex({ projectId, request, issue, clearIssue,
           {sha ? "Refresh repository" : index.status === "failed" ? "Retry indexing" : "Index repository"}
         </button>}
       </section>
-      <InvestigationForm key={sha ?? "unindexed"} base={base} repository={repository}
-        ready={Boolean(sha)} request={request} issue={issue} clearIssue={clearIssue} />
+      <ChatForm sha={sha} base={base} repository={repository}
+        request={request} issue={issue} clearIssue={clearIssue} />
     </>
   );
 }

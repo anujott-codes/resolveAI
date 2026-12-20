@@ -1,5 +1,5 @@
 from collections.abc import Iterator
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 import httpx
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
@@ -151,6 +151,30 @@ class GitHubClient:
     def head(self, slug: str, token: str) -> str:
         response = self.get(f"/repos/{slug}/commits/HEAD", token)
         return parse_response(response, RepositoryHead).sha
+
+    def issue_write(self, slug: str, token: str, number: int, kind: str, value: str) -> str:
+        path = f"/repos/{slug}/issues/{number}"
+        method = "POST"
+        options = {}
+        if kind == "comment":
+            path += "/comments"
+            options["json"] = {"body": value}
+        elif kind == "add_label":
+            try:
+                self.get(f"/repos/{slug}/labels/{quote(value, safe='')}", token)
+            except GitHubError:
+                return "failed"
+            path += "/labels"
+            options["json"] = {"labels": [value]}
+        elif kind == "remove_label":
+            method = "DELETE"
+            path += "/labels/" + quote(value, safe="")
+        else:
+            raise GitHubError(422, "Unsupported action.")
+        response = self.request(method, API_URL + path, headers={"Authorization": f"Bearer {token}"}, **options)
+        if response.is_success:
+            return "succeeded"
+        return "unknown" if response.status_code >= 500 or response.status_code == 408 else "failed"
 
 
 class RepositoryHead(BaseModel):
